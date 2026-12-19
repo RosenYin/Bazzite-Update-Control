@@ -4,9 +4,36 @@
 
 这是非官方的 Bazzite Deck 工具，适配 ROG Ally X 上的 `bazzite-deck-gnome:stable 45.20261125`。它和 Steam 客户端更新控制工具相互独立。**打开工具只查询本地状态，不主动安装更新，不修改 Steam 客户端、Decky、风扇或 TDP 设置。**
 
-## 使用
+## 安装（Install）
 
-在桌面模式通过应用菜单搜索「Bazzite 系统更新控制」。也可以仅下载 `.desktop` 文件，允许执行，或将其放到 `~/.local/share/applications/`。需要 Python 3.10+、Zenity、pkexec、systemd、rpm-ostree、ostree、uupd 和常用系统工具。请以普通用户打开，不要用 sudo 启动整个 GUI。管理员操作由系统授权窗口确认。只运行来源可靠且经过检查的启动器，授权会执行其中内嵌的管理员代码。
+**只需一个 `.desktop` 文件，不用下载整个仓库、编译或运行 `sudo`。** 安装只是把启动器添加到当前用户的应用菜单，不会自动开启保护。如果菜单中已经能搜到「Bazzite 系统更新控制」，直接跳到[首次打开](#首次打开)。
+
+请在 Bazzite **桌面模式**下操作。需要 Python 3.10+、Zenity、pkexec、systemd、rpm-ostree、ostree 和 uupd。只使用可信来源的启动器；修改系统设置时，系统会单独请求管理员授权。
+
+### 方法一：用文件管理器安装（推荐）
+
+1. 打开 [BazziteUpdateControl.desktop](BazziteUpdateControl.desktop)，在 GitHub 文件页点击右上角 **Download raw file（下载原始文件）**。确认文件名以 `.desktop` 结尾，不是 `.txt` 或 `.html`。
+2. 在文件管理器中打开「下载」，右键该文件，进入「属性 → 权限」，允许作为程序执行，然后复制该文件。
+3. 按 `Ctrl+L`，输入 `~/.local/share/applications/` 并回车，把文件粘贴进去。如果目录不存在，请用下面的终端方法自动创建。
+4. 打开应用菜单，搜索 **Bazzite 系统更新控制** 或 **Bazzite Update Control**。如果安装时提示同名文件已存在，请先取消，按下方「卸载或更换工具版本」的说明处理。
+
+### 方法二：用终端安装
+
+下载原始文件后，在**存放 `BazziteUpdateControl.desktop` 的文件夹**中右键选择「在终端中打开」，粘贴下列命令。已下载整个仓库的用户可以直接在项目根目录执行：
+
+```bash
+appdir="$HOME/.local/share/applications"
+mkdir -p "$appdir" &&
+  install -m 755 BazziteUpdateControl.desktop "$appdir/BazziteUpdateControl.desktop"
+```
+
+这条命令会替换同名启动器，仅用于首次安装或已用旧版恢复设置之后。若只想试用，不添加菜单项，可在完整项目目录中运行 `./bazzite-update-gui.sh`。
+
+### 首次打开
+
+从应用菜单启动，选择 **查看详细状态 / 验证保护**。能看到当前系统版本和部署列表，就说明工具能正常读取本机状态。首次显示「未配置」是正常的，**安装成功不等于已屏蔽更新**。如需消除游戏模式的 OS 更新提示，按下方第 1 项开启兼容模式；防止误点更新 App 则需单独设置第 2 项。
+
+## 使用
 
 1. **游戏模式更新控制 → 启用兼容模式**。保存后重新进入游戏模式，等待约 2–3 分钟，由 Steam 刷新。旧的「应用」不会立即消失，不要点击测试。只针对 OS 提示，固件或 Steam 客户端更新仍可能提示。
 2. **更新应用防误触 → 仅本次开机防误触**。先在「查看详细状态」确认 `uupd-manual.service` 为 `masked-runtime`。不需要点更新来验证。想要跨重启生效，先解除试用或重启，再选择「持续开启」。App 可能报错或误报成功；此服务处理的其他模块也可能被阻止。这不拦截命令行和其他安装路径。
