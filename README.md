@@ -17,21 +17,47 @@ Use Bazzite **Desktop Mode** as your regular user. The tool needs Python 3.10+, 
 3. Press `Ctrl+L` in the file manager, enter `~/.local/share/applications/`, press Enter and paste the file. If the directory does not exist, use the terminal method below.
 4. Search the application menu for **Bazzite Update Control** or **Bazzite 系统更新控制**. If a launcher already exists, use the old version's restore option before replacing it.
 
-### Option 2: Terminal
+### Option 2: Install from the terminal, one command at a time
 
-After downloading the raw file, open a terminal **in the folder containing `BazziteUpdateControl.desktop`**. If you downloaded the whole repository, run these commands from its root:
+In Desktop Mode, use the same terminal window as your regular user. **Copy one command at a time** and stop if any step fails. If you already have the launcher or the full repository, open a terminal in the folder containing `BazziteUpdateControl.desktop` and start at step 2.
+
+**1.** Download the standalone launcher.
 
 ```bash
-appdir="$HOME/.local/share/applications"
-mkdir -p "$appdir" &&
-  install -m 755 BazziteUpdateControl.desktop "$appdir/BazziteUpdateControl.desktop"
+curl -fL https://raw.githubusercontent.com/RosenYin/Bazzite-Update-Control/master/BazziteUpdateControl.desktop -o BazziteUpdateControl.desktop
 ```
 
-This replaces any launcher with the same name. Use it only for a fresh install or after restoring settings with the previous version. To try the GUI without installing a menu entry, run `./bazzite-update-gui.sh` from the full repository instead.
+**2.** Validate the file format. Continue only if there are no errors.
+
+```bash
+desktop-file-validate BazziteUpdateControl.desktop
+```
+
+**3.** Create the current user’s application directory.
+
+```bash
+mkdir -p "$HOME/.local/share/applications"
+```
+
+**4.** Install the launcher and make it executable. **This replaces any existing copy.** Restore settings with the old version before replacing it.
+
+```bash
+install -m 755 BazziteUpdateControl.desktop "$HOME/.local/share/applications/BazziteUpdateControl.desktop"
+```
+
+**5.** Launch the tool. You can use the application menu next time.
+
+```bash
+gio launch "$HOME/.local/share/applications/BazziteUpdateControl.desktop"
+```
 
 ### First launch
 
 Open the app from the menu and select **查看详细状态 / 验证保护** (view status). If you see the OS version and deployment list, the tool can read local state. **未配置** (not configured) is expected on a fresh install. To suppress OS prompts, choose **游戏模式更新控制 → 启用兼容模式**. Protection against accidental clicks in the separate updater is configured under **更新应用防误触**.
+
+## Reading the report
+
+The GUI details and CLI `status` share the same offline report. An idle OS transaction does not rule out a pending deployment. Compare IDs and layered packages if two deployments have the same version. The effective check guard, its boot configuration, the Gaming Mode installation guard and the separate updater App mask are independent. The boot guard runs once and need not stay running. Steam’s last result is not a live registry query: code `7` only means Steam was told no OS update was available. Missing counts are not assumed to be zero. Use `logs` for the original records.
 
 ## Usage
 
@@ -41,4 +67,64 @@ Open the app from the menu and select **查看详细状态 / 验证保护** (vie
 - Deployment pinning keeps rollback options, not user files. Recovery actions require explicit confirmation and matching deployment or transaction identity. No automatic rollback, upgrade, or reboot.
 - Use the original launcher's restore option before deleting or replacing it. It preserves pins and unrelated settings. If the experimental mode interferes with startup, disable `bazzite-update-control.service` from a TTY and reboot, then restore from the original launcher.
 
-Build with `./build-desktop.sh`, test with `python3 -B -m unittest discover -s tests -v` and `desktop-file-validate BazziteUpdateControl.desktop`. CLI: `./bazzite-update-control.sh status`, `logs`, or `check` (online, query only). The tests use mock services and temporary directories. No privileged device changes are required for tests. Pausing updates delays security fixes; review regularly.
+## Command-line usage (CLI)
+
+Skip this section if you only need the `.desktop` launcher. The CLI requires the full repository. Once inside the project directory, run only the commands you need. **CLI actions are read-only. Changes to protection, pins and recovery settings require GUI confirmation.**
+
+Clone the repository (requires Git; skip if already cloned):
+
+```bash
+git clone https://github.com/RosenYin/Bazzite-Update-Control.git
+```
+
+Enter the project directory (skip if already there):
+
+```bash
+cd Bazzite-Update-Control
+```
+
+View local deployments and protection status (offline):
+
+```bash
+./bazzite-update-control.sh status
+```
+
+Read Steam checks and the current boot’s update logs:
+
+```bash
+./bazzite-update-control.sh logs
+```
+
+Query the OS image online without installing updates or disabling protection:
+
+```bash
+./bazzite-update-control.sh check
+```
+
+Open the GUI to change protection settings:
+
+```bash
+./bazzite-update-gui.sh
+```
+
+## Build and test
+
+These commands are for development only.
+
+```bash
+./build-desktop.sh
+```
+
+```bash
+python3 -B -m unittest discover -s tests -v
+```
+
+```bash
+desktop-file-validate BazziteUpdateControl.desktop
+```
+
+```bash
+systemd-analyze verify ./bazzite-update-control.service
+```
+
+The tests use mock services and temporary directories. No privileged device changes are required for tests. Pausing updates delays security fixes; review regularly.

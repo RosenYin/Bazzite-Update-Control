@@ -17,21 +17,52 @@
 3. 按 `Ctrl+L`，输入 `~/.local/share/applications/` 并回车，把文件粘贴进去。如果目录不存在，请用下面的终端方法自动创建。
 4. 打开应用菜单，搜索 **Bazzite 系统更新控制** 或 **Bazzite Update Control**。如果安装时提示同名文件已存在，请先取消，按下方「卸载或更换工具版本」的说明处理。
 
-### 方法二：用终端安装
+### 方法二：终端安装（逐行复制）
 
-下载原始文件后，在**存放 `BazziteUpdateControl.desktop` 的文件夹**中右键选择「在终端中打开」，粘贴下列命令。已下载整个仓库的用户可以直接在项目根目录执行：
+在桌面模式打开终端，用普通用户在同一个窗口按顺序执行。**每个代码框只含一条命令**，任何一步报错都请先停下。已下载原始文件或完整仓库？在 `BazziteUpdateControl.desktop` 所在文件夹打开终端，直接从第 2 步开始。
+
+**1.** 下载单文件启动器。
 
 ```bash
-appdir="$HOME/.local/share/applications"
-mkdir -p "$appdir" &&
-  install -m 755 BazziteUpdateControl.desktop "$appdir/BazziteUpdateControl.desktop"
+curl -fL https://raw.githubusercontent.com/RosenYin/Bazzite-Update-Control/master/BazziteUpdateControl.desktop -o BazziteUpdateControl.desktop
 ```
 
-这条命令会替换同名启动器，仅用于首次安装或已用旧版恢复设置之后。若只想试用，不添加菜单项，可在完整项目目录中运行 `./bazzite-update-gui.sh`。
+**2.** 检查启动器格式。没有报错再继续。
+
+```bash
+desktop-file-validate BazziteUpdateControl.desktop
+```
+
+**3.** 创建当前用户的应用菜单目录。
+
+```bash
+mkdir -p "$HOME/.local/share/applications"
+```
+
+**4.** 安装启动器并设置执行权限。**此命令会覆盖同名文件**，换版本前请先用旧版恢复保护设置。
+
+```bash
+install -m 755 BazziteUpdateControl.desktop "$HOME/.local/share/applications/BazziteUpdateControl.desktop"
+```
+
+**5.** 启动工具。以后可直接从应用菜单打开。
+
+```bash
+gio launch "$HOME/.local/share/applications/BazziteUpdateControl.desktop"
+```
 
 ### 首次打开
 
 从应用菜单启动，选择 **查看详细状态 / 验证保护**。能看到当前系统版本和部署列表，就说明工具能正常读取本机状态。首次显示「未配置」是正常的，**安装成功不等于已屏蔽更新**。如需消除游戏模式的 OS 更新提示，按下方第 1 项开启兼容模式；防止误点更新 App 则需单独设置第 2 项。
+
+## 如何看懂状态
+
+主菜单显示当前状态，**查看详细状态 / 验证保护** 和命令行 `status` 显示同一份报告。它们读取本机记录，不会联网查询新版本。
+
+- **系统更新事务**回答「系统现在是否在更新」，**待启动部署**回答「下次启动是否会切换系统」。前者空闲时，后者仍可能有内容。版本号相同时，可对照「部署明细」里的部署 ID 和分层软件包。
+- **游戏模式更新检测**看此刻的实际效果，**游戏模式开机保护**看重启后是否尝试启用。开机服务只执行一次，不需要常驻。如果标记不属于本工具，撤销保护也不会删除它。
+- **游戏模式安装拦截**和**更新 App 防误触**是两个入口。仅跳过检查时，已经显示的「应用」仍可能执行安装。关闭系统计时器也不会关闭 Steam 主动检测。
+- **Steam 最近一次检测**显示日志结果。返回值 `7` 表示接口向 Steam 报告无更新，不证明系统镜像确实是最新。未记录的数据不会算成 `0`。要查看原始记录，选择「更新事务与恢复 → 查看更新日志」。
 
 ## 使用
 
@@ -42,7 +73,47 @@ mkdir -p "$appdir" &&
 5. **系统部署固定**：Pin 保留当前部署，更新仍然可以进行。不保护个人文件或 Steam、插件版本。解除时核对部署 ID、版本及分层包，输入 `UNPIN` 确认。
 6. **有意升级**：先备份，按需固定当前部署，解除 App 防误触并恢复游戏模式检测，再使用 Bazzite 自带更新工具。若有旧的外部标记，可完整重启来清除本机的 tmpfs 临时标记。升级后核对实际状态；不建议无限期延迟安全修复。
 7. **更新事务与恢复**：先核对日志和部署。只有能确认手动服务、进程归属、升级事务的情况下才尝试取消，需输入 `STOP`。仅允许以 `REMOVE` 确认移除未固定的单个 staged 待启动部署，不移除回退部署。取消、移除后务必核对结果；未知状态不强制断电。已重启后的回退仅提供指引。
-8. **卸载或更换工具版本**：先用原版本「恢复本工具的保护设置」，确认服务与标记状态，再删除 `.desktop`。此操作不撤销 Pin、不回滚已安装的更新、不删除外部标记或其他人创建的服务屏蔽。直接删除启动器不会撤销系统设置。
+8. **卸载或更换工具版本**：先用原版本「撤销本工具的保护设置」，确认服务与标记状态，再删除 `.desktop`。此操作不撤销 Pin、不回滚已安装的更新、不删除外部标记或其他人创建的服务屏蔽。直接删除启动器不会撤销系统设置。
+
+## 命令行使用（CLI）
+
+只安装 `.desktop` 的用户可跳过本节。以下命令需要完整仓库；进入项目目录后，按需复制单条命令即可。**命令行只提供查询，修改保护、Pin 或恢复设置仍需在图形界面确认。**
+
+下载完整仓库（需要 Git，已有源码可跳过）：
+
+```bash
+git clone https://github.com/RosenYin/Bazzite-Update-Control.git
+```
+
+进入项目目录（已经在项目根目录则跳过）：
+
+```bash
+cd Bazzite-Update-Control
+```
+
+查看本地系统版本、部署和保护状态（不联网）：
+
+```bash
+./bazzite-update-control.sh status
+```
+
+查看 Steam 检测记录和本次开机的更新日志：
+
+```bash
+./bazzite-update-control.sh logs
+```
+
+按需联网检查真实系统更新（不安装，也不解除保护）：
+
+```bash
+./bazzite-update-control.sh check
+```
+
+打开图形界面，按需调整保护设置：
+
+```bash
+./bazzite-update-gui.sh
+```
 
 ## 原理与边界
 
@@ -53,14 +124,21 @@ mkdir -p "$appdir" &&
 
 ## 源码与测试
 
+以下是开发用命令，普通安装无需执行。
+
 ```bash
-./bazzite-update-gui.sh
-./bazzite-update-control.sh status   # 本地查询，默认值
-./bazzite-update-control.sh logs     # 当前用户可读的本次开机日志
-./bazzite-update-control.sh check    # 显式联网；不安装
 ./build-desktop.sh
+```
+
+```bash
 python3 -B -m unittest discover -s tests -v
+```
+
+```bash
 desktop-file-validate BazziteUpdateControl.desktop
+```
+
+```bash
 systemd-analyze verify ./bazzite-update-control.service
 ```
 

@@ -188,6 +188,87 @@ class Tests(unittest.TestCase):
         with patch.object(os,'geteuid',return_value=1000):a.gui()
         self.assertEqual(a.viewer.call_count,6);a.elevate.assert_not_called();a.execute.assert_not_called()
 
+    def display_sample(self):
+        a = self.app
+        self.boot.update({'container-image-reference':'ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-deck-gnome:stable',
+                          'requested-packages':['python3-uinput'], 'osname':'default'})
+        self.other.update(osname='default')
+        a.deployment=lambda:({'transaction':None},[self.boot,self.other],self.boot)
+        states={k:unit() for k in a.UNIT_NAMES}
+        states[a.MANUAL]=unit('static')
+        a.units=lambda *names:states
+        a.out=Mock(return_value='* default b.0\n  default c.0 (rollback)')
+        a.steam_session=lambda:('', '未找到当前用户的 Steam 日志')
+        return states
+
+    def test_status_fields_are_labelled(self):
+        a=self.app; self.display_sample()
+        summary,detail,*_=a.snapshot()
+        for key in ('系统版本：45','当前部署固定：否','系统更新事务：空闲','待启动部署：无',
+                    '游戏模式更新检测：未屏蔽','更新 App 防误触：未开启','后台更新计时器：未启用'):
+            self.assertIn(key,summary)
+        for key in ('【系统信息】','系统名称：Bazzite Deck GNOME','系统分支：Stable','当前内核：',
+                    '【系统部署】','回退部署：45（部署 ID：c.0）','默认启动项：仍为当前部署',
+                    '【更新保护】','游戏模式安装拦截：未拦截','【更新服务】','启动设置：按需启动（static）',
+                    '运行状态：未运行（inactive）','【Steam 最近一次检测】','可用更新数量：未记录',
+                    '【部署明细】','分层软件包：python3-uinput','完整部署 ID：default-b.0'):
+            self.assertIn(key,detail)
+        a.execute.assert_not_called()
+
+    def test_protection_is_not_the_same_as_startup(self):
+        a=self.app;states=self.display_sample();a.MARK.touch();a.owned_marker=lambda:False
+        summary,detail,*_=a.snapshot()
+        self.assertIn('临时标记生效',summary);self.assertIn('开机保护：未启用',summary)
+        self.assertIn('本次开机仍可能跳过检查',detail)
+        a.MARK.unlink();a.load=lambda p:{'mode':'compat'};states[a.SERVICE]=unit('enabled')
+        summary,detail,*_=a.snapshot()
+        self.assertIn('开机保护：已启用',summary);self.assertIn('游戏模式更新检测：未屏蔽',summary)
+        self.assertIn('游戏模式安装拦截：未拦截',detail)
+        a.compatible=lambda:False
+        self.assertIn('游戏模式更新检测：无法确认',a.snapshot()[1])
+
+    def test_pending_is_not_rollback(self):
+        a=self.app;states=self.display_sample();states[a.MANUAL]=unit('static','activating')
+        staged=dict(self.other,staged=True,id='default-new.0',version='46')
+        a.deployment=lambda:({'transaction':['Upgrade']},[staged,self.boot,self.other],self.boot)
+        summary,detail,*_=a.snapshot()
+        self.assertIn('更新 App 手动任务正在运行或排队',summary)
+        self.assertIn('系统更新事务：进行中（Upgrade）',detail)
+        self.assertIn('待启动部署：46',detail);self.assertIn('回退部署：45',detail)
+        self.assertNotIn('回退部署：46',detail)
+        a.out=Mock(side_effect=RuntimeError('no access'))
+        self.assertIn('回退部署：未确认',a.snapshot()[1])
+
+    def test_steam_fields_incomplete_and_parse_error(self):
+        a=self.app
+        raw='''[01:02] YieldingCheckForUpdateSteamClient: update check success: available:0
+[01:02] YieldingCheckForUpdateOS: Command 'check' returned: 0
+[01:02] YieldingCheckForUpdateOS: update available to version parse error'''
+        partial=a.steam_report(raw)
+        self.assertIn('客户端更新：无可用更新',partial)
+        self.assertIn('系统更新结果：有更新，但未解析出版本号',partial)
+        self.assertIn('可用更新数量：未记录',partial)
+        final=a.steam_report(raw+'\n[01:03] CSystemManagerCheckForUpdateJob: nAvailable=1 nRestartPendingCount=0')
+        self.assertIn('检测时间：01:03',final);self.assertIn('可用更新数量：1',final);self.assertIn('待重启数量：0',final)
+        self.assertIn('不代表已联网',a.steam_report('[1] YieldingCheckForUpdateOS: Command abc returned: 7'))
+
+    def test_log_summary_and_raw_have_distinct_headings(self):
+        a=self.app; a.steam_session=lambda:('[1] YieldingCheckForUpdateOS: Command abc returned: 7','')
+        a.execute=Mock(return_value=sp.CompletedProcess([],0,'journal entry',''))
+        text=a.logs()
+        for label in ('【Steam 最近一次检测】','系统更新返回值：7','【Steam 原始日志】','returned: 7','【本次开机的更新服务日志】','journal entry'):
+            self.assertIn(label,text)
+
+    def test_notifications_and_cli_match(self):
+        a=self.app; self.display_sample();a.viewer=Mock();a.choose=Mock(side_effect=['verify',None]);a.elevate=Mock()
+        from contextlib import redirect_stdout
+        from io import StringIO
+        buf=StringIO()
+        with patch.object(os,'geteuid',return_value=1000):a.gui()
+        with patch.object(sys,'argv',['buc','status']), redirect_stdout(buf):a.main()
+        self.assertEqual(a.viewer.call_args.args[1],buf.getvalue().rstrip())
+        a.elevate.assert_not_called()
+
     def test_steam_current_session(self):
         a=self.app;folder=self.root/'.local/share/Steam/logs';folder.mkdir(parents=True)
         p=folder/'systemmanager.txt';p.write_text('[1] Client version: V1\n[1] YieldingCheckForUpdateOS: Command abc returned: 0\n[2] Client version: V2\n[2] YieldingCheckForUpdateOS: Command abc returned: 7\n[2] CSystemManagerCheckForUpdateJob: nAvailable=0 nRestartPendingCount=0\n')
