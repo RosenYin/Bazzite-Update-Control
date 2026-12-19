@@ -1,0 +1,14 @@
+[Unit]
+Description=Bazzite Update Control - Gaming Mode OS check guard
+After=local-fs.target
+Before=display-manager.service
+ConditionPathExists=/etc/bazzite-update-control/boot.py
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /etc/bazzite-update-control/boot.py
+TimeoutStartSec=35s
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
